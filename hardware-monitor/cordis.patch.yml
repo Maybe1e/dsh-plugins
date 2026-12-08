@@ -1,0 +1,6 @@
+- insert:
+    - id: hardware-monitor
+      name: '@local/hardware-monitor'
+      config:
+        pollIntervalMs: 3000
+        enabled: true

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <!-- Large sparkle, flat #4A9EFF matching the companion hardware-monitor palette -->
+  <path d="M16 8C17 15.5 20.5 19 28 20C20.5 21 17 24.5 16 32C15 24.5 11.5 21 4 20C11.5 19 15 15.5 16 8Z" fill="#4A9EFF"/>
+  <!-- Small companion sparkle, same hue at reduced opacity for depth -->
+  <path d="M27.5 4.5C27.9 7.3 28.9 8.3 31.7 8.7C28.9 9.1 27.9 10.1 27.5 12.9C27.1 10.1 26.1 9.1 23.3 8.7C26.1 8.3 27.1 7.3 27.5 4.5Z" fill="#4A9EFF" fill-opacity="0.55"/>
+</svg>

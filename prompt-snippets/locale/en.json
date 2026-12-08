@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Prompt snippets",
+    "description": "Adds a composer toolbar button that inserts saved prompt templates at the caret, with built-in add, edit, and delete management.",
+    "detail": "docs/DETAIL.md"
+  }
+}

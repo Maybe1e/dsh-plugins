@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "title": "硬件监控",
+    "description": "实时监控 CPU、内存、GPU 和温度等硬件参数。在长时间运行任务时提供直观的硬件信息面板。",
+    "detail": "docs/DETAIL.md"
+  },
+  "ui": {
+    "expand": "展开硬件监控面板",
+    "minimize": "最小化硬件监控面板",
+    "cpu": "处理器",
+    "memory": "内存",
+    "gpu": "显卡",
+    "temperature": "温度",
+    "usage": "使用率",
+    "cores": "核心",
+    "load": "负载",
+    "loading": "加载中...",
+    "error": "错误",
+    "clickToExpand": "点击展开硬件监控"
+  }
+}

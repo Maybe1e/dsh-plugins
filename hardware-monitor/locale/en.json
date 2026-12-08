@@ -1,0 +1,21 @@
+{
+  "meta": {
+    "title": "Hardware Monitor",
+    "description": "Monitors CPU, memory, GPU, and temperature in real time. Displays hardware metrics in a floating panel for quick reference during long-running tasks.",
+    "detail": "docs/DETAIL.md"
+  },
+  "ui": {
+    "expand": "Expand hardware monitor panel",
+    "minimize": "Minimize hardware monitor panel",
+    "cpu": "CPU",
+    "memory": "Memory",
+    "gpu": "GPU",
+    "temperature": "Temperature",
+    "usage": "Usage",
+    "cores": "cores",
+    "load": "Load",
+    "loading": "Loading...",
+    "error": "Error",
+    "clickToExpand": "Click to expand hardware monitor"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "常用 Prompt",
+    "description": "在输入框工具栏添加一个按钮,一键把保存的 Prompt 模板插入草稿光标处;支持添加、编辑、删除管理。",
+    "detail": "docs/DETAIL.md"
+  }
+}
