@@ -11,6 +11,13 @@ A collection of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harne
 
 Each plugin is a DSH bundle installed from a local directory. In the DSH Web GUI open **Plugins → Add plugin** and select the plugin's directory, then make sure it is enabled. 每个插件都是一个 DSH bundle:在 Web 界面「插件 → 添加插件」中选择插件目录安装,并确认已启用。
 
+Full step-by-step guide (human or AI-agent executable), verification checklist, and troubleshooting: **[INSTALL.md](INSTALL.md)**. 完整安装步骤(人或 AI 代理均可执行)、验证清单与排错见 [INSTALL.md](INSTALL.md)。
+
+## Docs / 文档
+
+- [INSTALL.md](INSTALL.md) — installation guide / 安装说明
+- [prompt-snippets/README.md](prompt-snippets/README.md) · [hardware-monitor/README.md](hardware-monitor/README.md) — per-plugin docs / 各插件详细文档
+
 ## prompt-snippets / 常用 Prompt
 
 Adds a compact sparkle button at the left of the composer tool row. Clicking it opens a menu of saved prompts; picking an entry inserts its content into the message draft at the caret (a blank line separates it from existing text when the caret sits at the end) and returns focus to the editor.
