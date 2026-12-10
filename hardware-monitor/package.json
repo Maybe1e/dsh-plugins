@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "Floating panel that monitors CPU, memory, GPU, and temperature in real time.",
+  "description": "Floating panel monitoring CPU, memory, GPU, and temperature in real time, with an optional local LLM gateway status and unload row.",
   "type": "module",
   "exports": {
     ".": "./index.js",

@@ -1,4 +1,4 @@
-﻿window.__ModuleLoader__.load({
+window.__ModuleLoader__.load({
   id: '@local/hardware-monitor',
   factory(require) {
     const React = require('react');
@@ -7,18 +7,20 @@
     // Design tokens
     const BASE = {
       container: { position: 'fixed', bottom: '16px', right: '16px', zIndex: 1000, fontSize: '11px' },
-      panel: { position: 'relative', overflow: 'hidden', padding: '10px 14px', minWidth: '200px' },
-      header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', paddingBottom: '6px' },
+      panel: { position: 'relative', overflow: 'hidden', padding: '8px 12px', minWidth: '200px' },
+      header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', paddingBottom: '5px' },
       title: { fontWeight: 600, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1.5px', opacity: 0.7 },
       button: { cursor: 'pointer', padding: '4px 8px', fontSize: '10px', border: 'none', background: 'transparent', borderRadius: '4px', transition: 'opacity 0.15s ease' },
-      metric: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '4px' },
+      metric: { display: 'flex', flexDirection: 'column', gap: '1px', marginBottom: '2px' },
+      metricLine: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' },
+      metricSub: { fontSize: '9px', fontVariantNumeric: 'tabular-nums', opacity: 0.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
       label: { fontSize: '10px', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.5px', opacity: 0.6 },
       value: { fontWeight: 600, fontVariantNumeric: 'tabular-nums', fontSize: '13px', transition: 'color 0.4s ease' },
       valueHigh: { fontWeight: 700, fontSize: '14px' },
       bar: { height: '3px', marginBottom: '6px', overflow: 'hidden', borderRadius: '2px' },
       barFill: { height: '100%', transition: 'transform 0.3s ease', borderRadius: '2px', transformOrigin: 'left' },
       subInfo: { fontSize: '9px', marginBottom: '6px', fontVariantNumeric: 'tabular-nums', opacity: 0.5 },
-      footer: { fontSize: '9px', marginTop: '6px', paddingTop: '6px', opacity: 0.4 },
+      footer: { fontSize: '9px', marginTop: '4px', paddingTop: '4px', opacity: 0.4 },
       pill: { cursor: 'pointer', display: 'flex', gap: '10px', alignItems: 'center', padding: '7px 14px', fontSize: '10px', fontWeight: 600, fontVariantNumeric: 'tabular-nums', borderRadius: '99px', transition: 'box-shadow 0.2s ease, transform 0.15s ease' },
       statusPill: { padding: '8px 14px', fontSize: '11px', display: 'flex', gap: '8px', alignItems: 'center' },
     };
@@ -107,16 +109,21 @@
       );
     });
 
-    const MetricRow = React.memo(function MetricRow({ label, percent, value, sub, style }) {
+    const MetricRow = React.memo(function MetricRow({ label, percent, value, sub, extra, style }) {
       const color = statusColor(percent);
       const high = percent >= 80;
       const valueStyle = high
         ? { ...style.value, ...style.valueHigh, color }
         : { ...style.value, color };
       return h('div', { style: style.metric }, [
-        h('span', { key: 'l', style: style.label }, label),
-        h('span', { key: 'v', style: valueStyle }, value != null ? value : `${Math.round(percent)}%`),
-        sub ? h('span', { key: 's', style: { ...style.subInfo, width: '100%' } }, sub) : null,
+        h('div', { key: 'line', style: style.metricLine }, [
+          h('span', { key: 'l', style: style.label }, label),
+          h('span', { key: 'r', style: { display: 'flex', gap: '6px', alignItems: 'baseline' } }, [
+            h('span', { key: 'v', style: valueStyle }, value != null ? value : `${Math.round(percent)}%`),
+            extra || null,
+          ]),
+        ]),
+        sub ? h('div', { key: 's', style: style.metricSub }, sub) : null,
       ]);
     });
 
@@ -135,6 +142,10 @@
       });
       const [restarting, setRestarting] = React.useState(false);
       const [confirmRestart, setConfirmRestart] = React.useState(false);
+      const [llm, setLlm] = React.useState(null);
+      const [releasing, setReleasing] = React.useState(false);
+      const [confirmRelease, setConfirmRelease] = React.useState(false);
+      const [llmNote, setLlmNote] = React.useState(null);
       const tokens = resolveStyle(style);
 
       // Persist style preference
@@ -153,12 +164,24 @@
         }
       }, []);
 
+      // LLM gateway status (local gateway /v1/status, proxied by the host plugin)
+      const fetchLlmStatus = React.useCallback(async () => {
+        try {
+          const res = await fetch('/api/hardware-monitor/llm-status');
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          setLlm(await res.json());
+        } catch {
+          setLlm({ reachable: false, error: 'unreachable' });
+        }
+      }, []);
+
       React.useEffect(() => {
         let timer = null;
+        const tick = () => { fetchMetrics(); fetchLlmStatus(); };
         const start = () => {
           stop();
-          fetchMetrics();
-          timer = setInterval(fetchMetrics, POLL_MS);
+          tick();
+          timer = setInterval(tick, POLL_MS);
         };
         const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
         const onVisibility = () => {
@@ -168,7 +191,7 @@
         start();
         document.addEventListener('visibilitychange', onVisibility);
         return () => { stop(); document.removeEventListener('visibilitychange', onVisibility); };
-      }, [fetchMetrics]);
+      }, [fetchMetrics, fetchLlmStatus]);
 
       const handleRetry = React.useCallback(() => {
         setError(null);
@@ -189,6 +212,26 @@
           // Connection drop expected during shutdown
         }
       }, [restarting]);
+
+      const handleRelease = React.useCallback(async () => {
+        if (releasing) return;
+        setConfirmRelease(false);
+        setReleasing(true);
+        setLlmNote(null);
+        try {
+          const res = await fetch('/api/hardware-monitor/release-llm', { method: 'POST' });
+          const result = await res.json();
+          if (result && result.success) {
+            setLlm((prev) => ({ ...(prev || {}), reachable: true, loaded: false, loading: false }));
+          } else {
+            setLlmNote((result && (result.message || result.error)) || 'release failed');
+          }
+        } catch {
+          setLlmNote('release failed');
+        } finally {
+          setReleasing(false);
+        }
+      }, [releasing]);
 
       const toggleCollapsed = React.useCallback((next) => {
         setCollapsed(next);
@@ -253,6 +296,7 @@
       const memPercent = Math.round(memory.usagePercent);
       const g = gpu && gpu[0];
       const gpuPercent = g ? Math.round(g.utilization) : 0;
+      const vramPercent = g && g.memoryTotal > 0 ? (g.memoryUsed / g.memoryTotal) * 100 : 0;
 
       const errorBanner = error && h('div', {
         role: 'alert',
@@ -310,7 +354,7 @@
             'aria-live': 'polite',
             'aria-atomic': 'true',
             style: { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap' },
-          }, `CPU ${cpuPercent} percent, memory ${memPercent} percent${g ? `, GPU ${gpuPercent} percent` : ''}`),
+          }, `CPU ${cpuPercent} percent, memory ${memPercent} percent${g ? `, GPU ${gpuPercent} percent${g.memoryTotal > 0 ? `, VRAM ${Math.round(vramPercent)} percent` : ''}${g.temperature > 0 ? `, temperature ${g.temperature} Celsius` : ''}` : ''}`),
 
           errorBanner,
 
@@ -325,14 +369,66 @@
           g && h('div', { key: 'gpu' }, [
             h(MetricRow, {
               key: 'gpu-m', label: 'GPU', percent: gpuPercent, style: tokens,
-              value: `${gpuPercent}%`,
+              // Temperature rides on the GPU row as a threshold-colored value,
+              // keeping the panel one bar shorter.
+              extra: g.temperature > 0
+                ? h('span', {
+                    key: 't',
+                    style: { fontSize: '10px', fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: statusColor(g.temperature) },
+                  }, `${g.temperature} °C`)
+                : null,
             }),
             h(ProgressBar, { key: 'gpu-bar', percent: gpuPercent, style: tokens }),
-            h('div', { key: 'gpu-meta', style: { display: 'flex', gap: '8px', marginTop: '2px' } }, [
-            g.memoryTotal > 0 ? h('span', { key: 'vram', style: { fontSize: '9px', padding: '1px 6px', borderRadius: '99px', background: 'var(--dsw-alias-bg-layer-2, #f0f0f0)', fontVariantNumeric: 'tabular-nums' } }, formatBytes(g.memoryUsed * 1024 * 1024) + '/' + formatBytes(g.memoryTotal * 1024 * 1024)) : null,
-            g.temperature > 0 ? h('span', { key: 'temp', style: { fontSize: '9px', padding: '1px 6px', borderRadius: '99px', background: 'var(--dsw-alias-bg-layer-2, #f0f0f0)', fontVariantNumeric: 'tabular-nums' } }, g.temperature + ' degC') : null,
           ]),
+          g && g.memoryTotal > 0 && h('div', { key: 'vram' }, [
+            h(MetricRow, {
+              key: 'vram-m', label: 'VRAM', percent: vramPercent, style: tokens,
+              sub: `${formatBytes(g.memoryUsed * 1024 * 1024)} / ${formatBytes(g.memoryTotal * 1024 * 1024)}`,
+            }),
+            h(ProgressBar, { key: 'vram-bar', percent: vramPercent, style: tokens }),
           ]),
+
+          // The LLM row hides itself when the host reports the gateway
+          // feature as not configured (empty `llmBaseUrl`).
+          llm !== null && llm.configured === false ? null : (() => {
+            const st = !llm ? 'unknown'
+              : !llm.reachable ? 'offline'
+              : llm.loading ? 'loading'
+              : llm.loaded ? 'loaded'
+              : 'unloaded';
+            const stColor = st === 'loaded' ? SEMANTIC.ok
+              : st === 'loading' ? SEMANTIC.warn
+              : st === 'offline' ? SEMANTIC.danger
+              : tokens.value.color;
+            return h('div', {
+              key: 'llm',
+              style: { display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '3px', paddingTop: '5px', borderTop: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.06))' },
+            }, [
+              h('span', { key: 'l', style: tokens.label }, 'LLM'),
+              h('span', { key: 'v', style: { ...tokens.value, fontSize: '11px', color: stColor } }, `Qwen4 ${st}`),
+              confirmRelease
+                ? h('button', {
+                    key: 'rel-confirm',
+                    type: 'button',
+                    className: 'hm-focusable hm-btn',
+                    style: { ...tokens.button, background: SEMANTIC.danger, color: '#fff', border: 'none', fontSize: '9px' },
+                    onClick: handleRelease,
+                    onBlur: () => setConfirmRelease(false),
+                    'aria-label': 'Confirm release: click again to unload Qwen4',
+                  }, 'Sure?')
+                : h('button', {
+                    key: 'rel',
+                    type: 'button',
+                    className: 'hm-focusable hm-btn',
+                    style: { ...tokens.button, fontSize: '9px', color: (llm && llm.loaded) ? SEMANTIC.warn : tokens.button.color },
+                    onClick: () => setConfirmRelease(true),
+                    disabled: releasing || !(llm && llm.loaded),
+                    'aria-label': 'Release the loaded Qwen4 model',
+                    title: (llm && llm.loaded) ? 'Unload Qwen4 now; the next request reloads it' : 'Qwen4 is not loaded',
+                  }, releasing ? '...' : 'UNLOAD'),
+              llmNote ? h('span', { key: 'n', style: { ...tokens.subInfo, margin: '0', color: SEMANTIC.danger, width: '100%' } }, llmNote) : null,
+            ]);
+          })(),
 
           h('div', { key: 'footer', style: tokens.footer },
             metrics.hostname),

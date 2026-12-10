@@ -152,6 +152,41 @@ export function apply(ctx, config = {}) {
   // Initialize
   collectMetrics();
 
+  // ---- Local LLM gateway control: status + release ----
+  // Base URL of the local gateway exposing /v1/status and /v1/unload
+  // (config `llmBaseUrl`, e.g. 'http://127.0.0.1:8080'). An empty value
+  // disables the feature: llm-status reports configured:false (the panel
+  // hides its LLM row) and release answers 503.
+  const llmBaseUrl = (typeof config.llmBaseUrl === 'string' ? config.llmBaseUrl : '').trim().replace(/\/+$/u, '');
+  const LLM_STATUS_URL = llmBaseUrl === '' ? '' : llmBaseUrl + '/v1/status';
+  const LLM_UNLOAD_URL = llmBaseUrl === '' ? '' : llmBaseUrl + '/v1/unload';
+
+  function fetchWithTimeout(url, options, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+  }
+
+  async function getLlmStatus() {
+    if (llmBaseUrl === '') return { configured: false, reachable: false };
+    try {
+      const res = await fetchWithTimeout(LLM_STATUS_URL, { method: 'GET' }, 2500);
+      if (!res.ok) return { reachable: false, error: `HTTP ${res.status}` };
+      const d = await res.json();
+      return {
+        reachable: true,
+        engine: d.engine || null,
+        model: d.model || null,
+        loaded: !!d.loaded,
+        loading: !!d.loading,
+        asleep: !!d.asleep,
+      };
+    } catch (e) {
+      const msg = e && e.name === 'AbortError' ? 'timeout' : String((e && e.message) || e);
+      return { reachable: false, error: msg };
+    }
+  }
+
   // Set up periodic updates (async, non-blocking)
   if (enabled) {
     ctx.effect(() => {
@@ -230,11 +265,78 @@ export function apply(ctx, config = {}) {
         }
       },
     });
-    // Release both routes on unload so a plugin reload can re-register them
+    // LLM status endpoint (GET only): proxies the local gateway's /v1/status
+    const disposeLlmStatus = ctx.webServer.register({
+      kind: 'exact',
+      path: '/api/hardware-monitor/llm-status',
+      handler: async (req, res) => {
+        if (req.method !== 'GET') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        const status = await getLlmStatus();
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        });
+        res.end(JSON.stringify(status));
+      },
+    });
+
+    // Release endpoint (POST only): ask the gateway to unload the loaded
+    // model now. The gateway server stays up; the next request reloads the
+    // model automatically, so callers see no behavior change beyond a slow
+    // first reply.
+    const disposeRelease = ctx.webServer.register({
+      kind: 'exact',
+      path: '/api/hardware-monitor/release-llm',
+      handler: async (req, res) => {
+        if (req.method !== 'POST') {
+          res.writeHead(405, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+        if (llmBaseUrl === '') {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: 'llmBaseUrl is not configured' }));
+          return;
+        }
+        try {
+          const r = await fetchWithTimeout(LLM_UNLOAD_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          }, 45000);
+          const text = await r.text();
+          let body = {};
+          try { body = JSON.parse(text); } catch (e) { /* non-JSON body */ }
+          if (r.status === 200) {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, status: body.status || 'unloaded' }));
+            return;
+          }
+          if (r.status === 409) {
+            res.writeHead(409, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: 'busy', message: 'LLM is serving a request; retry when idle' }));
+            return;
+          }
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: `upstream HTTP ${r.status}`, detail: text.slice(0, 300) }));
+        } catch (e) {
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ success: false, error: String((e && e.message) || e) }));
+        }
+      },
+    });
+
+    // Release all routes on unload so a plugin reload can re-register them
     // without a duplicate-route collision.
     return () => {
       disposeMetrics();
       disposeRestart();
+      disposeLlmStatus();
+      disposeRelease();
     };
   });
 }
